@@ -1,4 +1,4 @@
-import { createSeedTrips, normalizeTrip } from './seed.js';
+import { createSeedTrips, normalizeTrip } from './seed.js?v=3';
 
 const DB_NAME = 'travel_journal_pwa_db';
 const DB_VERSION = 1;
@@ -41,7 +41,7 @@ export function loadSettings() {
     const deprecatedModels = new Set(['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro']);
     const savedModel = parsed.geminiModel && !deprecatedModels.has(parsed.geminiModel)
       ? parsed.geminiModel
-      : 'gemini-3.8-flash';
+      : 'gemini-3.5-flash-lite';
     return {
       initialized: Boolean(parsed.initialized),
       selectedTripId: parsed.selectedTripId || null,
@@ -57,7 +57,7 @@ export function loadSettings() {
       selectedTripId: null,
       activeTab: 'all',
       customApiKey: '',
-      geminiModel: 'gemini-3.8-flash',
+      geminiModel: 'gemini-3.5-flash-lite',
       firebaseConfigJson: '',
       pwaBannerDismissed: false,
     };

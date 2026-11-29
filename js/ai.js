@@ -1,9 +1,9 @@
-import { addDaysStr, buildDayLabel, getTodayStr } from './seed.js';
+import { addDaysStr, buildDayLabel, getTodayStr } from './seed.js?v=3';
 
 const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-3.8-flash',
   'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
   'gemini-2.5-flash',
 ];
 
@@ -78,11 +78,12 @@ async function fetchWithTimeout(url, options, timeoutMs = 25000) {
 
 export async function callGeminiWithGrounding({
   apiKey,
-  model = 'gemini-3.8-flash',
+  model = 'gemini-3.5-flash-lite',
   userPrompt,
   systemPrompt,
   expectJson = true,
   useGrounding = true,
+  fastTest = false,
 }) {
   const key = String(apiKey || '').trim();
   if (!key) {
@@ -97,24 +98,40 @@ export async function callGeminiWithGrounding({
     throw err;
   }
 
-  const normalizedModel = model === 'gemini-2.0-flash' ? 'gemini-3.8-flash' : (model || 'gemini-3.8-flash');
-  const candidateModels = [normalizedModel, ...FALLBACK_MODELS.filter((m) => m !== normalizedModel)];
+  const normalizedModel = model === 'gemini-2.0-flash' ? 'gemini-3.5-flash-lite' : (model || 'gemini-3.5-flash-lite');
+  const candidateModels = fastTest
+    ? [normalizedModel]
+    : [normalizedModel, ...FALLBACK_MODELS.filter((m) => m !== normalizedModel)];
 
   const executeFetch = async (targetModel, withGrounding) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(key)}`;
+    const generationConfig = {};
+
+    // Never send tools:[{google_search:{}}] together with responseMimeType:'application/json' (prevents HTTP 400)
+    if (!withGrounding && expectJson) {
+      generationConfig.responseMimeType = 'application/json';
+    }
+    // Use LOW thinking level on Gemini 3.x models to avoid 20s+ thinking pauses on interactive travel queries
+    if (/^gemini-3\./.test(targetModel)) {
+      generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+    }
+    if (fastTest) {
+      generationConfig.maxOutputTokens = 32;
+    }
+
     const payload = {
       contents: [{ parts: [{ text: userPrompt }] }],
       systemInstruction: { parts: [{ text: systemPrompt }] },
     };
-
-    // Never send tools:[{google_search:{}}] together with responseMimeType:'application/json' (prevents HTTP 400)
     if (withGrounding) {
       payload.tools = [{ google_search: {} }];
-    } else if (expectJson) {
-      payload.generationConfig = { responseMimeType: 'application/json' };
+    }
+    if (Object.keys(generationConfig).length > 0) {
+      payload.generationConfig = generationConfig;
     }
 
-    const delays = [800, 1600];
+    const delays = fastTest ? [] : [800, 1600];
+    const timeoutMs = fastTest ? 12000 : 25000;
     let lastError = null;
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {
@@ -125,7 +142,7 @@ export async function callGeminiWithGrounding({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
           },
-          25000
+          timeoutMs
         );
 
         if (!res.ok) {

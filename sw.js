@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'travel-journal-pwa-v2';
+const CACHE_VERSION = 'travel-journal-pwa-v3';
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -73,7 +73,7 @@ self.addEventListener('fetch', (event) => {
   // Navigation requests: network-first, fall back to cached index.html
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.ok) {
             const copy = response.clone();
@@ -86,21 +86,18 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin app assets: stale-while-revalidate
+  // Same-origin app assets: network-first (prevents stale JS/HTML version mismatch) with offline cache fallback
   if (url.origin === self.location.origin) {
     event.respondWith(
-      caches.match(request).then((cached) => {
-        const networkPromise = fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              const copy = response.clone();
-              caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
-            }
-            return response;
-          })
-          .catch(() => cached);
-        return cached || networkPromise;
-      })
+      fetch(request, { cache: 'no-cache' })
+        .then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
     );
     return;
   }
