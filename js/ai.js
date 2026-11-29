@@ -1,6 +1,31 @@
 import { addDaysStr, buildDayLabel, getTodayStr } from './seed.js';
 
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+const FALLBACK_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash',
+];
+
+async function discoverAvailableFlashModel(apiKey) {
+  try {
+    const res = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { method: 'GET' },
+      10000
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const models = (json?.models || [])
+      .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map((m) => String(m.name || '').replace(/^models\//, ''))
+      .filter((name) => name.startsWith('gemini-') && !name.includes('tts') && !name.includes('image') && !name.includes('embedding'));
+    const flashModels = models.filter((n) => n.includes('flash')).sort().reverse();
+    return flashModels[0] || models.sort().reverse()[0] || null;
+  } catch (_) {
+    return null;
+  }
+}
 
 export function extractGroundingSources(candidate) {
   const meta = candidate?.groundingMetadata;
@@ -53,7 +78,7 @@ async function fetchWithTimeout(url, options, timeoutMs = 25000) {
 
 export async function callGeminiWithGrounding({
   apiKey,
-  model = 'gemini-2.5-flash',
+  model = 'gemini-3.8-flash',
   userPrompt,
   systemPrompt,
   expectJson = true,
@@ -72,7 +97,8 @@ export async function callGeminiWithGrounding({
     throw err;
   }
 
-  const candidateModels = [model, ...FALLBACK_MODELS.filter((m) => m !== model)];
+  const normalizedModel = model === 'gemini-2.0-flash' ? 'gemini-3.8-flash' : (model || 'gemini-3.8-flash');
+  const candidateModels = [normalizedModel, ...FALLBACK_MODELS.filter((m) => m !== normalizedModel)];
 
   const executeFetch = async (targetModel, withGrounding) => {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent?key=${encodeURIComponent(key)}`;
@@ -112,7 +138,6 @@ export async function callGeminiWithGrounding({
           const apiErr = new Error(detail ? `API 오류 (${res.status}): ${detail}` : `API 응답 오류 (${res.status})`);
           apiErr.status = res.status;
 
-          // Fail fast on auth/bad-request/not-found errors without useless retry delays
           if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
             throw apiErr;
           }
@@ -146,8 +171,7 @@ export async function callGeminiWithGrounding({
         return await executeFetch(targetModel, true);
       } catch (err) {
         lastErr = err;
-        if (err?.status === 401 || err?.status === 403) throw err;
-        // Fallback to non-grounding call on same model (e.g. if grounding not enabled on tier)
+        // If grounding is unavailable on Free Tier (400/403/429) or fails, retry SAME model without grounding
         if (err?.status !== 404) {
           try {
             return await executeFetch(targetModel, false);
@@ -166,6 +190,15 @@ export async function callGeminiWithGrounding({
       }
     }
   }
+
+  // Final safety net: dynamically discover available Flash model from user's API key if all presets returned 404
+  if (lastErr?.status === 404) {
+    const discovered = await discoverAvailableFlashModel(key);
+    if (discovered && !candidateModels.includes(discovered)) {
+      return await executeFetch(discovered, false);
+    }
+  }
+
   throw lastErr || new Error('AI 요청에 실패했습니다.');
 }
 

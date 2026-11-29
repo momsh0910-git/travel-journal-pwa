@@ -38,12 +38,16 @@ export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     const parsed = raw ? JSON.parse(raw) : {};
+    const deprecatedModels = new Set(['gemini-2.0-flash', 'gemini-2.5-flash', 'gemini-2.5-pro']);
+    const savedModel = parsed.geminiModel && !deprecatedModels.has(parsed.geminiModel)
+      ? parsed.geminiModel
+      : 'gemini-3.8-flash';
     return {
       initialized: Boolean(parsed.initialized),
       selectedTripId: parsed.selectedTripId || null,
       activeTab: parsed.activeTab || 'all',
       customApiKey: parsed.customApiKey || '',
-      geminiModel: parsed.geminiModel || 'gemini-2.5-flash',
+      geminiModel: savedModel,
       firebaseConfigJson: parsed.firebaseConfigJson || '',
       pwaBannerDismissed: Boolean(parsed.pwaBannerDismissed),
     };
@@ -53,7 +57,7 @@ export function loadSettings() {
       selectedTripId: null,
       activeTab: 'all',
       customApiKey: '',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: 'gemini-3.8-flash',
       firebaseConfigJson: '',
       pwaBannerDismissed: false,
     };

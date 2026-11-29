@@ -66,7 +66,7 @@ const state = {
   detailEntryId: null,
   detailTripId: null,
   customApiKey: initialSettings.customApiKey || '',
-  geminiModel: initialSettings.geminiModel || 'gemini-2.5-flash',
+  geminiModel: initialSettings.geminiModel || 'gemini-3.8-flash',
   lastLiveSearchResult: null,
   // Media states
   mediaFilter: 'all',
@@ -1661,7 +1661,7 @@ ${trip ? `참고 여행 도시: ${trip.city}, 여행 기간: ${trip.startDate ||
 async function refreshSettingsModalStatus() {
   // Populate saved API key, model & optional Firebase config synchronously (no flash/delay)
   $('settingsApiKeyInput').value = state.customApiKey || '';
-  $('settingsModelSelect').value = state.geminiModel || 'gemini-2.5-flash';
+  $('settingsModelSelect').value = state.geminiModel || 'gemini-3.8-flash';
   $('settingsApiKeyStatus').textContent = state.customApiKey ? '✅ 개인 키 기기 저장됨' : '미설정 (초안 모드 동작)';
   const settings = loadSettings();
   if ($('settingsFirebaseInput')) {
@@ -2622,15 +2622,15 @@ $('settingsTestGpsBtn').addEventListener('click', () => {
 });
 $('settingsSaveApiKeyBtn').addEventListener('click', () => {
   state.customApiKey = $('settingsApiKeyInput').value.trim();
-  state.geminiModel = $('settingsModelSelect').value || 'gemini-2.5-flash';
+  state.geminiModel = $('settingsModelSelect').value || 'gemini-3.8-flash';
   saveSettings({ customApiKey: state.customApiKey, geminiModel: state.geminiModel });
   refreshSettingsModalStatus();
   showToast(state.customApiKey ? 'API 키와 모델 설정이 기기에 영구 저장되었습니다!' : 'API 키가 해제되었습니다.');
 });
 $('settingsResetApiKeyBtn').addEventListener('click', () => {
   state.customApiKey = '';
-  state.geminiModel = 'gemini-2.5-flash';
-  saveSettings({ customApiKey: '', geminiModel: 'gemini-2.5-flash' });
+  state.geminiModel = 'gemini-3.8-flash';
+  saveSettings({ customApiKey: '', geminiModel: 'gemini-3.8-flash' });
   refreshSettingsModalStatus();
   showToast('API 키 설정이 초기화되었습니다.', 'info');
 });
